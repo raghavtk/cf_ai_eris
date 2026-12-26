@@ -14,6 +14,8 @@ export function isLocalDevRequest(request: Request, env: ScheduleAccessEnv) {
   return env.ERIS_LOCAL_DEV === 'true' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
 }
 
+export const isAccessConfigured = (env: ScheduleAccessEnv) => Boolean(env.TEAM_DOMAIN && env.POLICY_AUD && env.ERIS_ALLOWED_EMAIL)
+
 export async function getScheduleOwner(request: Request, env: ScheduleAccessEnv) {
   if (isLocalDevRequest(request, env)) return 'local-dev'
   if (!env.TEAM_DOMAIN || !env.POLICY_AUD || !env.ERIS_ALLOWED_EMAIL) return null

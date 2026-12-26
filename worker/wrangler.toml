@@ -26,12 +26,14 @@ tag = "v1-sqlite"
 new_sqlite_classes = ["CommandParserDO"]
 
 # Every production route fails closed unless Cloudflare Access and these values
-# are configured. Keep the email and exact public frontend origin deployment-specific.
-# [vars]
-# ERIS_ALLOWED_EMAIL = "you@example.com"
-# ERIS_ALLOWED_ORIGIN = "https://eris.example.com"
-# TEAM_DOMAIN = "https://your-team.cloudflareaccess.com"
-# POLICY_AUD = "your-access-application-audience-tag"
+# are configured. They live here because a deploy replaces variables set in the
+# dashboard. All three are visible in the public sign-in redirect. Keep the owner's
+# email out of Git: npx wrangler secret put ERIS_ALLOWED_EMAIL
+[vars]
+ERIS_ALLOWED_ORIGIN = "https://eris.raghavtkesari.workers.dev"
+TEAM_DOMAIN = "https://eris-dzh-pages.cloudflareaccess.com"
+POLICY_AUD = "484b65650b292624f58945139c0d40878b9d987666429d0993d3f330c530c3aa"
+
 # Set ERIS_LOCAL_DEV=true only in worker/.dev.vars. The Worker also requires a
 # loopback hostname, and production must never define this variable.
 # GitHub connector secrets: GITHUB_APP_ID, GITHUB_APP_SLUG, GITHUB_CLIENT_ID,

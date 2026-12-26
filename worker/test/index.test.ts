@@ -307,4 +307,16 @@ describe('single-user access boundary', () => {
     expect(response.status).toBe(302)
     expect(response.headers.get('Location')).toBe('https://eris.example/app?access=granted')
   })
+
+  it.each([
+    ['denied', { TEAM_DOMAIN: 'https://team.example', POLICY_AUD: 'audience', ERIS_ALLOWED_EMAIL: 'owner@example.com' }],
+    ['unavailable', {}],
+  ])('returns a failed sign-in to Eris as %s and still blocks the API', async (access, settings) => {
+    const { env } = createEnv(Response.json({ error: 'unused' }))
+    Object.assign(env, { ERIS_LOCAL_DEV: undefined, ERIS_ALLOWED_ORIGIN: 'https://eris.example', ...settings })
+    const login = await worker.fetch(new Request('https://api.eris.example/api/auth/login'), env as any)
+    expect(login.status).toBe(302)
+    expect(login.headers.get('Location')).toBe(`https://eris.example/?access=${access}`)
+    expect((await worker.fetch(new Request('https://api.eris.example/api/tasks'), env as any)).status).toBe(401)
+  })
 })
