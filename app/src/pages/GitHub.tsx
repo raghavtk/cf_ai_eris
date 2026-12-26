@@ -308,7 +308,7 @@ export default function GitHub({ demo }: { demo?: DemoWorkspace }) {
           {confirmDisconnect === connection.id ? <><span className='github-danger-copy'>Remove this connection and its cached data?</span><button className='github-danger' onClick={() => disconnect(connection.id)} disabled={busy !== null}>Yes, disconnect</button><button onClick={() => setConfirmDisconnect(null)}>Cancel</button></> :
             <button className='github-danger-link' onClick={() => setConfirmDisconnect(connection.id)}>Disconnect</button>}</div>
       </article>)}
-      <p className='github-privacy-note'>The GitHub App requests read access to metadata, issues, pull requests, and organization Projects. Personal Projects use a separate read:project authorization. Work records stay marked sensitive and are not sent to OpenAI.</p>
+      <p className='github-privacy-note'>The GitHub App requests read access to metadata, issues, pull requests, and organization Projects. Personal Projects use a separate read:project authorization. Syncing sends nothing to an AI model. Add to tasks copies an item’s title and link into a task, and AI actions you run on that task send them to Workers AI.</p>
     </section>}
   </div>
 }

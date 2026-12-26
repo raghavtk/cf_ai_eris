@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { githubFetch, githubPages, refreshProjectToken, refreshUserToken, seal, unseal, type GitHubEnv } from '../src/github/githubApi'
 import { handleGitHubRequest } from '../src/github/routes'
@@ -61,7 +63,55 @@ describe('GitHub credentials and API boundaries', () => {
   })
 })
 
+/** A D1 stand-in that runs the real SQL against the real migrations. */
+const migratedDatabase = () => {
+  const database = new DatabaseSync(':memory:')
+  const migrations = new URL('../db/migrations/', import.meta.url)
+  for (const file of readdirSync(migrations).sort()) database.exec(readFileSync(new URL(file, migrations), 'utf8'))
+  const prepare = (sql: string) => ({ bind: (...values: (string | number | null)[]) => ({
+    first: async () => database.prepare(sql).get(...values) ?? null,
+    all: async () => ({ results: database.prepare(sql).all(...values) }),
+    run: async () => ({ meta: { changes: Number(database.prepare(sql).run(...values).changes) } }),
+  }) })
+  return { database, prepare }
+}
+
 describe('GitHub sync safety', () => {
+  it('stores each branch and opening date, and follows a renamed branch', async () => {
+    const { database, prepare } = migratedDatabase()
+    try {
+      database.exec(`INSERT INTO github_connections (id, owner_id, context, installation_id, account_id, account_login, account_type,
+          github_user_id, github_login, encrypted_refresh_token, refresh_expires_at, created_at, updated_at)
+          VALUES ('connection-one', 'owner', 'work', 1, 1, 'acme', 'Organization', 1, 'dev', 'encrypted', '', '', '');
+        INSERT INTO github_repositories (connection_id, repo_id, full_name, html_url, selected, updated_at)
+          VALUES ('connection-one', 1, 'acme/repo', 'https://github.com/acme/repo', 1, '')`)
+      const env = configuredEnv({ prepare })
+      const repo = { id: 1, full_name: 'acme/repo', html_url: 'https://github.com/acme/repo', description: null, private: false }
+      const item = { title: 'Work', state: 'open', html_url: 'https://github.com/acme/repo', created_at: '2026-12-01T09:00:00Z', updated_at: '2026-12-20T09:00:00Z' }
+      const sync = async (kind: 'issue' | 'pull_request', data: unknown[]) => {
+        vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(data))
+        database.exec('DELETE FROM github_sync_progress')
+        await expect(scanFullList(env, connection(), repo, 'installation-token', kind, { pages: 1 })).resolves.toBe(true)
+      }
+      const dashboard = async () => {
+        const response = await handleGitHubRequest(new Request('https://api.eris.example/api/github/dashboard?context=work'), env, 'owner', {})
+        const { items } = await response!.json() as { items: { number: number; head_ref: string | null; github_created_at: string }[] }
+        return items.map(({ number, head_ref, github_created_at }) => ({ number, head_ref, github_created_at })).sort((a, b) => a.number - b.number)
+      }
+
+      await sync('issue', [{ ...item, id: 10, number: 1 }])
+      await sync('pull_request', [{ ...item, id: 11, number: 2, head: { ref: 'first-name' } }])
+      expect(await dashboard()).toEqual([
+        { number: 1, head_ref: null, github_created_at: '2026-12-01T09:00:00Z' },
+        { number: 2, head_ref: 'first-name', github_created_at: '2026-12-01T09:00:00Z' },
+      ])
+      await sync('pull_request', [{ ...item, id: 11, number: 2, head: { ref: 'better-name' } }])
+      expect((await dashboard())[1].head_ref).toBe('better-name')
+    } finally {
+      database.close()
+    }
+  })
+
   it('resumes a full issue scan beyond 2,000 records instead of failing at page 20', async () => {
     let progress: { next_url: string; generation: string } | null = null
     const prepare = vi.fn((sql: string) => ({ bind: (...values: unknown[]) => ({
