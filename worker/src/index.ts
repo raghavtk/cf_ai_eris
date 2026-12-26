@@ -3,6 +3,7 @@ import { CommandParserDO } from './durable-objects/CommandParserDO'
 import { clampMetricsLimit, logAiRequest } from './observability'
 import { validateCreateTask, validateTaskTextInput, validateUpdateTask } from '../../shared/contracts'
 import type { ApiError, CreateTaskInput } from '../../shared/contracts'
+import { readSpeech, SPEECH_MODEL, transcribe } from '../../shared/speech'
 import { handleScheduleRequest, type ScheduleEnv } from './routes/schedule'
 import { getScheduleOwner, isLocalDevRequest, type ScheduleAccessEnv } from './auth/scheduleAccess'
 import { handleGitHubRequest } from './github/routes'
@@ -184,6 +185,21 @@ export default {
     }
 
     // ----- AI Endpoints -----
+    if (path === '/api/ai/transcribe' && request.method === 'POST') {
+      const audio = await readSpeech(request)
+      if (!audio) return apiError(400, 'invalid_audio', 'Send up to 30 seconds of 16 kHz mono WAV audio', corsHeaders)
+      const startedAt = Date.now()
+      const telemetry = { kind: 'transcribe', model: `workers-ai:${SPEECH_MODEL}` }
+      try {
+        const text = await transcribe(env.AI, audio)
+        await logAiRequest(env.DB, { ...telemetry, status: 'success', durationMs: Date.now() - startedAt })
+        return json({ text }, 200, corsHeaders)
+      } catch {
+        await logAiRequest(env.DB, { ...telemetry, status: 'error', durationMs: Date.now() - startedAt, errorCode: 'transcribe_failed' })
+        return apiError(502, 'transcribe_failed', 'Dictation is unavailable. Type your task instead.', corsHeaders)
+      }
+    }
+
     if (path === '/api/ai/parse-task' && request.method === 'POST') {
       let body: { input?: unknown; sessionId?: unknown } & AiRequestOptions
       try {

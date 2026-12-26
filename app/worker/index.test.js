@@ -2,6 +2,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import worker, { DemoAiBudget } from './index'
+import { encodeWav, MAX_SPEECH_BYTES } from '../../shared/speech'
 
 afterEach(() => vi.useRealTimers())
 
@@ -28,7 +29,7 @@ function fixture() {
   const env = {
     AI: { run },
     DEMO_AI_RATE: { limit },
-    DEMO_AI_BUDGET: { idFromName: name => name, get: () => budget },
+    DEMO_AI_BUDGET: { idFromName: name => name, get: () => ({ fetch: (url, init) => budget.fetch(new Request(url, init)) }) },
   }
   return { database, env, run, limit }
 }
@@ -58,6 +59,17 @@ describe('public AI endpoint', () => {
     }
   })
 
+  it('reads a fenced reply in the chat completion format', async () => {
+    const { database, env, run } = fixture()
+    run.mockResolvedValue({ choices: [{ message: { content: '```json\n{"title":"Finish the report","priority":"high"}\n```' } }] })
+    try {
+      const response = await worker.fetch(request('Finish the report'), env)
+      expect(await response.json()).toMatchObject({ parsed: { title: 'Finish the report', priority: 'high' } })
+    } finally {
+      database.close()
+    }
+  })
+
   it('rejects oversized and cross-origin requests before AI, and throttles individual visitors', async () => {
     const { database, env, run, limit } = fixture()
     try {
@@ -67,6 +79,28 @@ describe('public AI endpoint', () => {
       expect(await (await worker.fetch(request('Prepare review'), env)).json()).toEqual({ code: 'demo_rate_limit' })
       expect(run).not.toHaveBeenCalled()
       expect((await worker.fetch(request('Prepare review'), env)).status).toBe(200)
+      expect(run).toHaveBeenCalledOnce()
+    } finally {
+      database.close()
+    }
+  })
+
+  it('transcribes a dictation clip and charges it to the same daily budget', async () => {
+    const { database, env, run } = fixture()
+    const speech = body => new Request('https://eris.example/api/demo/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body })
+    run.mockResolvedValue({ text: ' Call the dentist tomorrow ' })
+    try {
+      expect((await worker.fetch(speech(new Uint8Array(MAX_SPEECH_BYTES + 2)), env)).status).toBe(400)
+      expect((await worker.fetch(speech(new Uint8Array(200)), env)).status).toBe(400)
+      expect(run).not.toHaveBeenCalled()
+
+      const clip = encodeWav(new Float32Array(16_000))
+      const response = await worker.fetch(speech(clip), env)
+      expect(await response.json()).toEqual({ text: 'Call the dentist tomorrow' })
+      expect(database.prepare('SELECT reserved FROM budget').get().reserved).toBe(24)
+
+      database.exec('UPDATE budget SET reserved = 5990')
+      expect(await (await worker.fetch(speech(clip), env)).json()).toEqual({ code: 'demo_daily_limit' })
       expect(run).toHaveBeenCalledOnce()
     } finally {
       database.close()

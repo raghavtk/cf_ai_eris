@@ -18,7 +18,7 @@
     { "tag": "demo-ai-v1", "new_sqlite_classes": ["DemoAiBudget"] }
   ],
   "ratelimits": [
-    { "name": "DEMO_AI_RATE", "namespace_id": "1501", "simple": { "limit": 3, "period": 60 } }
+    { "name": "DEMO_AI_RATE", "namespace_id": "1501", "simple": { "limit": 6, "period": 60 } }
   ],
   "observability": {
     "enabled": true

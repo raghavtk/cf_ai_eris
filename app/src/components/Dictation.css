@@ -1,0 +1,21 @@
+.dictation-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--workspace-muted);
+  cursor: pointer;
+}
+.dictation-button:hover { color: var(--mui-palette-text-primary); background: color-mix(in srgb, var(--workspace-muted) 14%, transparent); }
+.dictation-button[data-recording] { background: #ff9d7a; color: #2b1209; }
+.dictation-button:disabled { opacity: .5; cursor: default; }
+.composer-row { display: flex; align-items: center; gap: .5rem; padding-right: 1rem; }
+.composer-row input { flex: 1; min-width: 0; }
+.composer-launch { display: flex; align-items: center; gap: .5rem; }
+.dictation-status { margin: 0; padding: 0 1.5rem 1rem; color: var(--workspace-muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.dictation-status[data-error] { color: #ffb4a8; }
