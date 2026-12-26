@@ -1,4 +1,4 @@
-import { AiPrivacyError, aiService, type AiRequestOptions } from './ai/aiService'
+import { AiPrivacyError, aiService, currentDate, type AiRequestOptions } from './ai/aiService'
 import { CommandParserDO } from './durable-objects/CommandParserDO'
 import { clampMetricsLimit, logAiRequest } from './observability'
 import { validateCreateTask, validateTaskTextInput, validateUpdateTask } from '../../shared/contracts'
@@ -56,7 +56,7 @@ const readAiOptions = (value: unknown): AiRequestOptions | ApiError => {
       return { error: `Invalid ${field}`, code: 'invalid_ai_privacy_option' }
     }
   }
-  return { provider: provider as AiRequestOptions['provider'], allowOpenAISensitive: body.allowOpenAISensitive === true, includeWorkContext: body.includeWorkContext === true }
+  return { provider: provider as AiRequestOptions['provider'], allowOpenAISensitive: body.allowOpenAISensitive === true, includeWorkContext: body.includeWorkContext === true, today: currentDate(body) }
 }
 
 const isApiError = (value: AiRequestOptions | ApiError): value is ApiError => 'code' in value

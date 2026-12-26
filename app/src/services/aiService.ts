@@ -1,4 +1,5 @@
 import type { AiResult, ParseTaskResponse, TaskTextInput } from '../../../shared/contracts'
+import { localDate } from '../localDate'
 import { apiFetch, readApiResponse } from './apiClient'
 
 type PriorityInput = TaskTextInput & { due_date: string }
@@ -10,7 +11,7 @@ export const aiService = {
     const res = await apiFetch('/api/ai/parse-task', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ input, sessionId }),
+      body: JSON.stringify({ input, sessionId, today: localDate() }),
     })
     return readJson<ParseTaskResponse>(res, 'Failed to parse task')
   },

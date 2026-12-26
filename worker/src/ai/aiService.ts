@@ -1,4 +1,5 @@
 import { modelReply } from '../../../shared/modelReply'
+import { toTaskDate } from '../../../shared/taskDate'
 import { prompts, parseTaskWithHistory } from './prompts'
 
 const MODEL_CANDIDATES = [
@@ -12,6 +13,8 @@ export type AiRequestOptions = {
   provider?: AiProvider
   allowOpenAISensitive?: boolean
   includeWorkContext?: boolean
+  /** The user's calendar date, which can differ from the server's. */
+  today?: string
 }
 
 type AiResult = { data: Record<string, unknown>; model: string; provider: AiProvider; usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number } }
@@ -109,18 +112,23 @@ const runAndNormalize = async (env: any, messages: any, options: AiRequestOption
   return runWorkersAi(env, messages)
 }
 
+export const currentDate = (options?: AiRequestOptions) => toTaskDate(options?.today) ?? new Date().toISOString().slice(0, 10)
+
+/** Tasks store a calendar date, whatever timestamp or phrase a model returns. */
+const withTaskDate = (result: AiResult): AiResult => ({ ...result, data: { ...result.data, due_date: toTaskDate(result.data.due_date) ?? null } })
+
 export const aiService = {
   async parseTaskWithMeta(input: string, env: any, options?: AiRequestOptions) {
-    const messages = prompts.parseTask(input)
-    return runAndNormalize(env, messages, options)
+    const messages = prompts.parseTask(input, currentDate(options))
+    return withTaskDate(await runAndNormalize(env, messages, options))
   },
   async parseTask(input: string, env: any, options?: AiRequestOptions) {
     const { data } = await this.parseTaskWithMeta(input, env, options)
     return data
   },
   async parseWithHistoryWithMeta(input: string, history: any[], env: any, options?: AiRequestOptions) {
-    const messages = parseTaskWithHistory(input, history)
-    return runAndNormalize(env, messages, options)
+    const messages = parseTaskWithHistory(input, history, currentDate(options))
+    return withTaskDate(await runAndNormalize(env, messages, options))
   },
   async parseWithHistory(input: string, history: any[], env: any, options?: AiRequestOptions) {
     const { data } = await this.parseWithHistoryWithMeta(input, history, env, options)
