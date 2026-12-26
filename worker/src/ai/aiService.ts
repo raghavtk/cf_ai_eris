@@ -1,3 +1,4 @@
+import { modelReply } from '../../../shared/modelReply'
 import { prompts, parseTaskWithHistory } from './prompts'
 
 const MODEL_CANDIDATES = [
@@ -53,7 +54,7 @@ const runWorkersAi = async (env: any, messages: any): Promise<AiResult> => {
   for (const model of MODEL_CANDIDATES) {
     try {
       const result = await env.AI.run(model as any, { messages })
-      return { data: normalize(result?.response ?? result), model, provider: 'workers-ai' }
+      return { data: normalize(modelReply(result) ?? result), model, provider: 'workers-ai' }
     } catch (error) {
       lastError = error
     }

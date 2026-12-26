@@ -91,8 +91,12 @@ describe('Eris workspace', () => {
   it('serves connector and About routes publicly without private data requests', async () => {
     const request = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected request'))
     openWorkspace('/github?github_pending=example')
-    expect(screen.getByRole('heading', { name: 'Connected accounts are private' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Sign in to manage GitHub' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Sign in to manage GitHub' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Connections' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Add Retry webhook deliveries with backoff to tasks' }))
+    expect(await screen.findByText('In tasks')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'What’s Next' }))
+    expect(await screen.findByText('Review: Retry webhook deliveries with backoff')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'About' }))
     expect(await screen.findByRole('heading', { name: 'Inside Eris' })).toBeInTheDocument()
     expect(request).not.toHaveBeenCalled()
@@ -123,6 +127,15 @@ describe('Eris workspace', () => {
     expect(request).toHaveBeenCalledWith(expect.stringContaining('/api/auth/session'), expect.anything())
   })
 
+  it.each([['denied', /couldn’t confirm that sign-in as the workspace owner/], ['unavailable', /isn’t set up on the server/]])('explains a sign-in that came back %s', async (access, message) => {
+    const request = vi.spyOn(globalThis, 'fetch')
+    openWorkspace(`/?access=${access}`)
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByLabelText('Demo workspace')).toBeInTheDocument()
+    expect(request).not.toHaveBeenCalled()
+    expect(window.location.search).toBe('')
+  })
+
   it('returns to the demo when an owner API request receives a 401', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
       new URL(String(input)).pathname === '/api/auth/session'
@@ -132,5 +145,19 @@ describe('Eris workspace', () => {
     openWorkspace('/?access=granted')
     expect(await screen.findByText(/Owner access could not be verified/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Review research notes' })).toBeInTheDocument()
+  })
+
+  it('plans demo tasks around fixed events and explains what did not fit', async () => {
+    openWorkspace('/schedule')
+    const blocks = () => screen.getAllByRole('listitem').filter((item) => item.classList.contains('day-block')).map((item) => item.textContent)
+    expect(blocks()).toHaveLength(2)
+    fireEvent.change(screen.getByLabelText('Day ends'), { target: { value: '12:00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Plan my day' }))
+    expect(screen.getByRole('heading', { name: 'Didn’t fit' })).toBeInTheDocument()
+    expect(screen.getByText('The longest gap left is 1h 30m.')).toBeInTheDocument()
+    expect(blocks().map((text) => text?.match(/^[A-Z][a-z ]+/)?.[0])).toEqual(['Review research notes', 'Write the weekly recap', 'Team sync', 'Lunch'])
+    expect(screen.queryByRole('button', { name: /Remove Team sync/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Remove Review research notes/ }))
+    expect(blocks()).toHaveLength(3)
   })
 })

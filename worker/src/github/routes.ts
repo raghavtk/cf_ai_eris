@@ -215,7 +215,7 @@ export async function handleGitHubRequest(request: Request, env: GitHubEnv, owne
       const where = `c.owner_id = ?${context === 'all' ? '' : ' AND c.context = ?'}`
       const { results: items } = await env.DB.prepare(`SELECT i.kind, i.number, i.title, i.html_url, i.state, i.draft,
         i.author_login, i.assignees_json, i.requested_reviewers_json, i.labels_json, i.milestone_title,
-        i.review_state, i.github_updated_at, i.sensitive, r.full_name AS repository, c.id AS connection_id,
+        i.review_state, i.github_updated_at, i.github_created_at, i.head_ref, i.sensitive, r.full_name AS repository, c.id AS connection_id,
         c.context, c.account_login, c.github_login FROM github_items i JOIN github_connections c ON c.id = i.connection_id
         JOIN github_repositories r ON r.connection_id = i.connection_id AND r.repo_id = i.repo_id
         WHERE ${where} AND r.selected = 1 AND i.state = 'open'

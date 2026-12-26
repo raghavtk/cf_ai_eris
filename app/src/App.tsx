@@ -17,13 +17,19 @@ import { validateCreateTask } from '../../shared/contracts'
 import { authService } from './services/apiClient'
 import { mapTaskToRow, createSampleTasks } from './demo'
 import type { DemoWorkspace } from './demo'
-import { About, LockedGitHub } from './pages/Showcase'
+import { About } from './pages/Showcase'
 import { ThemeProvider } from '@mui/material/styles'
 import { workspaceTheme } from './theme'
 
 const GitHub = lazy(() => import('./pages/GitHub'))
 
 const SESSION_MARKER = 'eris-owner-session'
+
+/** What the API reports when a sign-in comes back without owner access. */
+const ACCESS_RESULTS: Record<string, string> = {
+  denied: 'Eris couldn’t confirm that sign-in as the workspace owner. Try again with the owner’s account, or keep exploring the demo.',
+  unavailable: 'Owner sign-in isn’t set up on the server yet. You can keep exploring the demo.',
+}
 
 function Home({ demo }: { demo?: DemoWorkspace }) {
   const [tasks, setTasks] = useState<TaskRow[]>([])
@@ -135,7 +141,7 @@ function AppContent({ demo }: { demo?: DemoWorkspace }) {
         <Route path='/view-tasks' element={<ViewTasks demoTasks={demo?.tasks} />} />
         {demo && <Route path='/next' element={<NextActions tasks={demo.tasks} />} />}
         <Route path='/schedule' element={<Schedule demoTasks={demo?.tasks} />} />
-        <Route path='/github' element={demo ? <LockedGitHub /> : <Suspense fallback={<p role='status'>Loading GitHub…</p>}><GitHub /></Suspense>} />
+        <Route path='/github' element={<Suspense fallback={<p role='status'>Loading GitHub…</p>}><GitHub demo={demo} /></Suspense>} />
         <Route path='/about' element={<About />} />
         <Route path='*' element={<Home demo={demo} />} />
       </Routes>
@@ -173,9 +179,10 @@ function Workspace({ owner, status }: { owner: boolean; status: string }) {
 
 function App() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const [shouldVerify] = useState(() => searchParams.get('access') === 'granted' ||
+  const [signInFailure] = useState(() => ACCESS_RESULTS[searchParams.get('access') ?? ''] ?? '')
+  const [shouldVerify] = useState(() => !signInFailure && (searchParams.get('access') === 'granted' ||
     (import.meta.env.DEV && import.meta.env.MODE !== 'test') ||
-    localStorage.getItem(SESSION_MARKER) === 'active')
+    localStorage.getItem(SESSION_MARKER) === 'active'))
   const [session, setSession] = useState<'public' | 'checking' | 'owner' | 'failed'>(shouldVerify ? 'checking' : 'public')
 
   useEffect(() => {
@@ -205,7 +212,7 @@ function App() {
   }, [shouldVerify])
 
   useEffect(() => {
-    if (session === 'checking' || searchParams.get('access') !== 'granted') return
+    if (session === 'checking' || !searchParams.has('access')) return
     const next = new URLSearchParams(searchParams)
     next.delete('access')
     setSearchParams(next, { replace: true, state: null })
@@ -213,7 +220,7 @@ function App() {
 
   const owner = session === 'owner'
   const status = session === 'checking' ? 'Checking owner access…' :
-    session === 'failed' ? 'Owner access could not be verified. You can keep exploring the demo or try signing in again.' : ''
+    session === 'failed' ? 'Owner access could not be verified. You can keep exploring the demo or try signing in again.' : signInFailure
 
   return (
     <ThemeProvider theme={workspaceTheme}>

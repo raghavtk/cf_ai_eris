@@ -8,7 +8,9 @@ const minutes = (time: string) => {
   return hours * 60 + mins
 }
 const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
-const roundToHour = (value: number) => Math.ceil(value / 60) * 60
+// Blocks snap to quarter hours, so a 15-minute task takes 15 minutes of the day.
+const SLOT_MINUTES = 15
+const roundToSlot = (value: number) => Math.ceil(value / SLOT_MINUTES) * SLOT_MINUTES
 
 const score = (task: Task, date: string) => {
   const priority = task.priority === 'high' ? 300 : task.priority === 'medium' ? 200 : 100
@@ -27,8 +29,8 @@ export function buildDailyPlan(tasks: Task[], busy: BusyBlock[], date: string, s
   const unscheduled: Task[] = []
 
   for (const task of candidates) {
-    const duration = Math.max(60, roundToHour(task.estimated_duration || 60))
-    let cursor = roundToHour(minutes(start))
+    const duration = roundToSlot(task.estimated_duration || 60)
+    let cursor = roundToSlot(minutes(start))
     let placed = false
     while (cursor + duration <= minutes(end)) {
       const conflict = occupied.find(([from, to]) => cursor < to && cursor + duration > from)
@@ -39,7 +41,7 @@ export function buildDailyPlan(tasks: Task[], busy: BusyBlock[], date: string, s
         placed = true
         break
       }
-      cursor = roundToHour(conflict[1])
+      cursor = roundToSlot(conflict[1])
     }
     if (!placed) unscheduled.push(task)
   }

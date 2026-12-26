@@ -3,8 +3,9 @@ import { CommandParserDO } from './durable-objects/CommandParserDO'
 import { clampMetricsLimit, logAiRequest } from './observability'
 import { validateCreateTask, validateTaskTextInput, validateUpdateTask } from '../../shared/contracts'
 import type { ApiError, CreateTaskInput } from '../../shared/contracts'
+import { readSpeech, SPEECH_MODEL, transcribe } from '../../shared/speech'
 import { handleScheduleRequest, type ScheduleEnv } from './routes/schedule'
-import { getScheduleOwner, isLocalDevRequest, type ScheduleAccessEnv } from './auth/scheduleAccess'
+import { getScheduleOwner, isAccessConfigured, isLocalDevRequest, type ScheduleAccessEnv } from './auth/scheduleAccess'
 import { handleGitHubRequest } from './github/routes'
 import { syncAllConnections } from './github/sync'
 import type { GitHubEnv } from './github/githubApi'
@@ -62,6 +63,13 @@ const isApiError = (value: AiRequestOptions | ApiError): value is ApiError => 'c
 const aiFailure = (error: unknown, fallback: string, corsHeaders: Record<string, string>) =>
   error instanceof AiPrivacyError ? apiError(400, error.code, 'OpenAI privacy consent is required for this request', corsHeaders) : json({ error: fallback }, 502, corsHeaders)
 
+/** Sends a browser that followed the sign-in link back to Eris, whatever the outcome. */
+const returnToEris = (origin: string, access: 'granted' | 'denied' | 'unavailable') => {
+  const url = new URL(origin)
+  url.searchParams.set('access', access)
+  return new Response(null, { status: 302, headers: { Location: url.toString(), 'Cache-Control': 'no-store' } })
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
@@ -76,6 +84,10 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders })
 
     const owner = await getScheduleOwner(request, env)
+    const isLogin = path === '/api/auth/login' && request.method === 'GET'
+    if (!owner && isLogin && env.ERIS_ALLOWED_ORIGIN) {
+      return returnToEris(env.ERIS_ALLOWED_ORIGIN, isAccessConfigured(env) ? 'denied' : 'unavailable')
+    }
     if (!owner) return apiError(401, 'authentication_required', 'Authentication is required', corsHeaders)
     if (!localDev && !env.ERIS_ALLOWED_ORIGIN) {
       return apiError(503, 'access_not_configured', 'Access configuration is incomplete', corsHeaders)
@@ -84,11 +96,9 @@ export default {
     if (path === '/api/auth/session' && request.method === 'GET') {
       return json({ authenticated: true, owner }, 200, corsHeaders)
     }
-    if (path === '/api/auth/login' && request.method === 'GET') {
+    if (isLogin) {
       if (!env.ERIS_ALLOWED_ORIGIN) return apiError(503, 'auth_return_not_configured', 'Authentication return is not configured', corsHeaders)
-      const returnUrl = new URL(env.ERIS_ALLOWED_ORIGIN)
-      returnUrl.searchParams.set('access', 'granted')
-      return Response.redirect(returnUrl.toString(), 302)
+      return returnToEris(env.ERIS_ALLOWED_ORIGIN, 'granted')
     }
 
     const githubResponse = await handleGitHubRequest(request, env, owner, corsHeaders)
@@ -184,6 +194,21 @@ export default {
     }
 
     // ----- AI Endpoints -----
+    if (path === '/api/ai/transcribe' && request.method === 'POST') {
+      const audio = await readSpeech(request)
+      if (!audio) return apiError(400, 'invalid_audio', 'Send up to 30 seconds of 16 kHz mono WAV audio', corsHeaders)
+      const startedAt = Date.now()
+      const telemetry = { kind: 'transcribe', model: `workers-ai:${SPEECH_MODEL}` }
+      try {
+        const text = await transcribe(env.AI, audio)
+        await logAiRequest(env.DB, { ...telemetry, status: 'success', durationMs: Date.now() - startedAt })
+        return json({ text }, 200, corsHeaders)
+      } catch {
+        await logAiRequest(env.DB, { ...telemetry, status: 'error', durationMs: Date.now() - startedAt, errorCode: 'transcribe_failed' })
+        return apiError(502, 'transcribe_failed', 'Dictation is unavailable. Type your task instead.', corsHeaders)
+      }
+    }
+
     if (path === '/api/ai/parse-task' && request.method === 'POST') {
       let body: { input?: unknown; sessionId?: unknown } & AiRequestOptions
       try {

@@ -42,8 +42,7 @@
 
 .task-database-scroll {
   overflow-x: auto;
-  border: 1px solid var(--task-line);
-  border-radius: .65rem;
+  border-block: 1px solid var(--task-line);
   background: color-mix(in srgb, var(--task-surface) 42%, transparent);
 }
 
@@ -66,6 +65,14 @@
   font-size: .79rem;
   font-weight: 600;
   background: color-mix(in srgb, var(--task-surface) 70%, transparent);
+}
+
+.task-database tbody {
+  border-block-start: 1px solid var(--task-line);
+}
+
+.task-database tbody tr + tr {
+  border-block-start: 1px solid var(--task-line);
 }
 
 .task-database tbody tr:hover,
@@ -158,6 +165,7 @@
 
 @container (max-width: 46rem) {
   .task-database .task-secondary { display: none; }
+  .task-database .task-estimate { border-inline-end: 0; }
   .task-database .task-name-column { width: auto; }
   .task-status-column { width: 6rem; }
   .task-database .task-estimate { width: 4.5rem; }

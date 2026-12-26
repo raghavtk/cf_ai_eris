@@ -16,9 +16,19 @@ describe('daily scheduler', () => {
     expect(result.planned.map((block) => block.task.id)).toEqual(['urgent', 'low'])
   })
 
-  it('rounds blocks to whole hours and avoids preserved calendar events', () => {
+  it('rounds blocks up to quarter hours and avoids preserved calendar events', () => {
     const result = buildDailyPlan([task({ estimated_duration: 70 })], [{ start_time: '09:00', end_time: '10:00' }], '2026-08-27', '09:00', '13:00')
-    expect(result.planned[0]).toMatchObject({ start_time: '10:00', end_time: '12:00' })
+    expect(result.planned[0]).toMatchObject({ start_time: '10:00', end_time: '11:15' })
+  })
+
+  it('keeps short tasks short and packs them back to back', () => {
+    const result = buildDailyPlan([
+      task({ id: 'half', priority: 'high', estimated_duration: 30 }),
+      task({ id: 'quarter', estimated_duration: 15 }),
+      task({ id: 'odd', priority: 'low', estimated_duration: 20 }),
+    ], [], '2026-08-27', '09:00', '12:00')
+    expect(result.planned.map(({ start_time, end_time }) => [start_time, end_time]))
+      .toEqual([['09:00', '09:30'], ['09:30', '09:45'], ['09:45', '10:15']])
   })
 
   it('returns overflow tasks instead of overbooking the day', () => {

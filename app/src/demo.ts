@@ -1,4 +1,4 @@
-import type { CreateTaskInput, ParsedTask, Task } from '../../shared/contracts'
+import type { CreateTaskInput, ParsedTask, ScheduleEntry, Task } from '../../shared/contracts'
 import { localDate } from './localDate'
 import type { TaskRow } from './components/TaskTable'
 
@@ -32,6 +32,16 @@ export const createSampleTasks = () => seedTasks.map((task): Task => ({
   note: '',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
+}))
+
+/** Commitments the demo planner has to work around. */
+export const createFixedEvents = (date: string, timezone: string) => [
+  { id: 'fixed-1', title: 'Team sync', start_time: '10:00', end_time: '10:30' },
+  { id: 'fixed-2', title: 'Lunch', start_time: '12:30', end_time: '13:15' },
+].map((event): ScheduleEntry => ({
+  ...event, owner_id: 'demo', task_id: null, scheduled_date: date, timezone, locked: 1, source: 'local',
+  external_calendar_id: null, external_event_id: null, external_etag: null, sync_status: 'local',
+  last_synced_at: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
 }))
 
 export async function parsePublicTask(input: string): Promise<{ parsed: ParsedTask; notice?: string }> {

@@ -4,6 +4,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { aiService } from '../services/aiService'
 import { taskService } from '../services/taskService'
 import { demoPrompt, parsePublicTask } from '../demo'
+import MicIcon from '@mui/icons-material/Mic'
+import StopIcon from '@mui/icons-material/Stop'
+import { MAX_SPEECH_SECONDS } from '../../../shared/speech'
+import { canDictate, useDictation } from './useDictation'
+import './Dictation.css'
 import type { CreateTaskInput, ParseHistoryItem, ParsedTask, Task } from '../../../shared/contracts'
 
 export type { ParsedTask }
@@ -54,6 +59,16 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
   const [thread, setThread] = useState<ThreadItem[]>([])
   const [sessionId, setSessionId] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const { phase, seconds, error: dictationError, start: startDictation, stop: stopDictation, cancel: cancelDictation } = useDictation({
+    demo: Boolean(demoCreate),
+    onText: (text) => {
+      setInput((current) => [current.trim(), text].filter(Boolean).join(' ').slice(0, demoCreate ? 500 : 4000))
+      inputRef.current?.focus()
+    },
+  })
+  const recording = phase === 'recording'
+  // Parsing clears the prompt, so it must not overlap a transcript that is still on its way.
+  const canParse = phase === 'idle' && !loading && Boolean(input.trim())
 
   useEffect(() => {
     if (demoCreate) return
@@ -82,11 +97,12 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
     if (!open) {
       setInput('')
       setError(null)
+      cancelDictation()
     }
-  }, [open])
+  }, [open, cancelDictation])
 
   const handleParse = async () => {
-    if (!input.trim() || loading) return
+    if (!canParse) return
     setLoading(true)
     setError(null)
     setSaveMessage(null)
@@ -158,6 +174,7 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
 
   return (
     <>
+      <div className='composer-launch'>
       <Box
         component='button'
         type='button'
@@ -189,6 +206,13 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
           <Box sx={{ bgcolor: 'rgba(255,255,255,0.1)', borderRadius: 1, px: 1, py: 0.5, fontSize: '0.8rem', color: '#cbd5e1' }}>K</Box>
         </Box>
       </Box>
+      {canDictate() && (
+        <button type='button' className='dictation-button' aria-label='Dictate a task' title='Dictate a task' disabled={loading}
+          onClick={() => { setOpen(true); void startDictation() }}>
+          <MicIcon aria-hidden='true' />
+        </button>
+      )}
+      </div>
 
       <Modal
         open={open}
@@ -222,6 +246,7 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
                     outline: 'none'
                   }}
                 >
+                  <div className='composer-row'>
                   <input
                     ref={inputRef}
                     value={input}
@@ -243,9 +268,24 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
                     disabled={loading}
                     autoFocus
                   />
+                  {canDictate() && (
+                    <button type='button' className='dictation-button' data-recording={recording || undefined}
+                      aria-label={recording ? 'Stop dictation' : 'Start dictation'} title={recording ? 'Stop dictation' : 'Dictate'}
+                      disabled={loading || phase === 'starting' || phase === 'transcribing'}
+                      onClick={() => { if (recording) stopDictation(); else void startDictation() }}>
+                      {recording ? <StopIcon aria-hidden='true' /> : <MicIcon aria-hidden='true' />}
+                    </button>
+                  )}
+                  </div>
+                  <div role='status'>
+                    {phase === 'starting' && <p className='dictation-status'>Waiting for your microphone…</p>}
+                    {recording && <p className='dictation-status'>Listening. Select stop when you’re done.<span aria-hidden='true'> {seconds}s of {MAX_SPEECH_SECONDS}s</span></p>}
+                    {phase === 'transcribing' && <p className='dictation-status'>Transcribing…</p>}
+                  </div>
+                  {dictationError && <p className='dictation-status' data-error role='alert'>{dictationError}</p>}
                   {demoCreate && (
                     <Box sx={{ px: 3, pb: 2 }}>
-                      <Typography variant='body2' color='text.secondary'>Demo prompts are sent to Cloudflare Workers AI. Use the example or enter a task without personal details.</Typography>
+                      <Typography variant='body2' color='text.secondary'>Demo prompts and recordings are sent to Cloudflare Workers AI. Eris does not keep them. Leave out personal details.</Typography>
                       <Button size='small' onClick={() => handleReuse(demoPrompt)}>Use example</Button>
                     </Box>
                   )}
@@ -363,7 +403,7 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
                       >
                         new session
                       </Box>
-                      <Button size='small' variant='contained' disabled={loading || !input.trim()} onClick={handleParse}>Parse task</Button>
+                      <Button size='small' variant='contained' disabled={!canParse} onClick={handleParse}>Parse task</Button>
                       <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>esc to close</Typography>
                     </Box>
                   </Box>
