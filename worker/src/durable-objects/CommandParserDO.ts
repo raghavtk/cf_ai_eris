@@ -1,4 +1,4 @@
-import { AiPrivacyError, aiService, type AiRequestOptions } from '../ai/aiService'
+import { AiPrivacyError, aiService, currentDate, type AiRequestOptions } from '../ai/aiService'
 
 interface Env {
   AI: any
@@ -6,7 +6,10 @@ interface Env {
   OPENAI_MODEL?: string
 }
 
-type HistoryItem = { input: string; parsed: any; ts: string }
+type HistoryItem = { input: string; parsed: any; ts: string; today?: string }
+
+/** Items saved before parsing knew the date hold guessed due dates, which would mislead the model. */
+const dropGuessedDate = (item: HistoryItem): HistoryItem => item.today ? item : { ...item, parsed: { ...item.parsed, due_date: null } }
 
 export class CommandParserDO {
   constructor(private state: DurableObjectState, private env: Env) {}
@@ -25,6 +28,7 @@ export class CommandParserDO {
         provider: body.provider,
         allowOpenAISensitive: body.allowOpenAISensitive === true,
         includeWorkContext: body.includeWorkContext === true,
+        today: currentDate(body),
       }
     } catch {
       return Response.json({ error: 'Invalid JSON body' }, { status: 400 })
@@ -33,7 +37,7 @@ export class CommandParserDO {
       return Response.json({ error: 'Input must contain between 1 and 4000 characters' }, { status: 400 })
     }
 
-    const history = ((await this.state.storage.get<HistoryItem[]>('history')) ?? []).slice(-4)
+    const history = ((await this.state.storage.get<HistoryItem[]>('history')) ?? []).slice(-4).map(dropGuessedDate)
 
     const startedAt = Date.now()
     let model = 'unknown'
@@ -58,7 +62,7 @@ export class CommandParserDO {
       throw error
     }
 
-    history.push({ input, parsed, ts: new Date().toISOString() })
+    history.push({ input, parsed, ts: new Date().toISOString(), today: options.today })
     const boundedHistory = history.slice(-4)
     await this.state.storage.put('history', boundedHistory)
 

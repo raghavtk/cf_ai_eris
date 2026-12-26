@@ -1,3 +1,5 @@
+import { describeDates } from '../../../shared/taskDate'
+
 export const SYSTEM_RULES = `
 You are a strict, JSON-only API. You must adhere to the following rules:
 Rule 1: NEVER output conversational text or markdown formatting (no \`\`\`json). Output RAW JSON only.
@@ -7,9 +9,14 @@ Rule 4: If a task mentions "ASAP", "urgent", or "now", priority must be "high".
 Rule 5: If a task is a meeting, call, or appointment, default estimated_duration to 60 unless specified otherwise.
 `;
 
+const parseRules = (today: string) => `${SYSTEM_RULES}
+Convert text into structured JSON fields: title(string), description(string), priority('high'|'medium'|'low'), due_date('YYYY-MM-DD'|null), category('work'|'personal'|'other'|null), subcategory(string|null), estimated_duration(number|null), note(string|null).
+${describeDates(today)}
+Take due_date from these dates when the text names a day. Use null for due_date when the text gives no day or date, even if the task is urgent.`;
+
 export const prompts = {
-  parseTask: (input: string) => ([
-    { role: "system", content: SYSTEM_RULES + "\nConvert text into structured JSON fields: title(string), description(string), priority('high'|'medium'|'low'), due_date(ISO string|null), category('work'|'personal'|'other'|null), subcategory(string|null), estimated_duration(number|null), note(string|null)." },
+  parseTask: (input: string, today: string) => ([
+    { role: "system", content: parseRules(today) },
     { role: "user", content: `Parse this task: "${input}"` }
   ]),
   suggestPriority: (task: any) => ([
@@ -26,14 +33,14 @@ export const prompts = {
   ]),
 };
 
-export const parseTaskWithHistory = (input: string, history: any[]) => {
+export const parseTaskWithHistory = (input: string, history: any[], today: string) => {
   const historyMessages = history.map((h: any) => [
-    { role: 'user', content: `Parse this task: "${h.input}"` },
+    { role: 'user', content: `${h.today ? `(Sent on ${h.today}) ` : ''}Parse this task: "${h.input}"` },
     { role: 'assistant', content: JSON.stringify(h.parsed) }
   ]).flat();
 
   return [
-    { role: "system", content: SYSTEM_RULES + "\nConvert text into structured JSON fields: title(string), description(string), priority('high'|'medium'|'low'), due_date(ISO string|null), category('work'|'personal'|'other'|null), subcategory(string|null), estimated_duration(number|null), note(string|null).\nIf the user is issuing a follow-up command (e.g., 'make it high priority'), apply that change to the LAST JSON object in context." },
+    { role: "system", content: parseRules(today) + "\nIf the user is issuing a follow-up command (e.g., 'make it high priority'), apply that change to the LAST JSON object in context." },
     ...historyMessages,
     { role: "user", content: `Parse this task or follow-up command: "${input}"` }
   ];
