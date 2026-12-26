@@ -127,7 +127,7 @@ describe('Eris workspace', () => {
     expect(request).toHaveBeenCalledWith(expect.stringContaining('/api/auth/session'), expect.anything())
   })
 
-  it.each([['denied', /doesn’t own this workspace/], ['unavailable', /isn’t set up on the server/]])('explains a sign-in that came back %s', async (access, message) => {
+  it.each([['denied', /couldn’t confirm that sign-in as the workspace owner/], ['unavailable', /isn’t set up on the server/]])('explains a sign-in that came back %s', async (access, message) => {
     const request = vi.spyOn(globalThis, 'fetch')
     openWorkspace(`/?access=${access}`)
     expect(await screen.findByText(message)).toBeInTheDocument()

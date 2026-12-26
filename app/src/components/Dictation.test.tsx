@@ -45,6 +45,37 @@ describe('dictation', () => {
     expect(request).toHaveBeenCalledExactlyOnceWith('/api/demo/transcribe', expect.objectContaining({ credentials: 'omit' }))
   })
 
+  it('waits for the transcript before parsing, so neither overwrites the other', async () => {
+    let transcribe: (response: Response) => void = () => undefined
+    let parse: (response: Response) => void = () => undefined
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => new Promise((resolve) => {
+      if (String(input).endsWith('/transcribe')) transcribe = resolve
+      else parse = resolve
+    }))
+    const parses = () => request.mock.calls.filter(([input]) => String(input).endsWith('/parse-task'))
+    render(<NaturalLanguageInput demoCreate={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate a task' }))
+    const stop = await screen.findByRole('button', { name: 'Stop dictation' })
+    const prompt = screen.getByRole('textbox', { name: 'Task prompt' })
+    fireEvent.change(prompt, { target: { value: 'Tomorrow' } })
+    fireEvent.keyDown(prompt, { key: 'Enter' })
+    expect(stop).toBeEnabled()
+    fireEvent.click(stop)
+    await waitFor(() => expect(request).toHaveBeenCalledOnce())
+    fireEvent.keyDown(prompt, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: 'Parse task' })).toBeDisabled()
+    expect(parses()).toHaveLength(0)
+
+    await act(async () => transcribe(Response.json({ text: 'call the dentist' })))
+    await waitFor(() => expect(prompt).toHaveValue('Tomorrow call the dentist'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Parse task' })).toBeEnabled())
+    fireEvent.keyDown(prompt, { key: 'Enter' })
+    await waitFor(() => expect(parses()).toHaveLength(1))
+    expect(screen.getByRole('button', { name: 'Dictate a task', hidden: true })).toBeDisabled()
+    await act(async () => parse(Response.json({ parsed: { title: 'Call the dentist' } })))
+    await waitFor(() => expect(prompt).toHaveValue(''))
+  })
+
   it('explains a blocked microphone and leaves typing available', async () => {
     getUserMedia.mockRejectedValue(Object.assign(new Error('denied'), { name: 'NotAllowedError' }))
     render(<NaturalLanguageInput demoCreate={vi.fn()} />)

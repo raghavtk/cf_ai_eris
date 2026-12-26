@@ -67,6 +67,8 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
     },
   })
   const recording = phase === 'recording'
+  // Parsing clears the prompt, so it must not overlap a transcript that is still on its way.
+  const canParse = phase === 'idle' && !loading && Boolean(input.trim())
 
   useEffect(() => {
     if (demoCreate) return
@@ -100,7 +102,7 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
   }, [open, cancelDictation])
 
   const handleParse = async () => {
-    if (!input.trim() || loading) return
+    if (!canParse) return
     setLoading(true)
     setError(null)
     setSaveMessage(null)
@@ -205,7 +207,7 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
         </Box>
       </Box>
       {canDictate() && (
-        <button type='button' className='dictation-button' aria-label='Dictate a task' title='Dictate a task'
+        <button type='button' className='dictation-button' aria-label='Dictate a task' title='Dictate a task' disabled={loading}
           onClick={() => { setOpen(true); void startDictation() }}>
           <MicIcon aria-hidden='true' />
         </button>
@@ -401,7 +403,7 @@ const NaturalLanguageInput = ({ onSavePreview, onTaskCreated, demoCreate }: Prop
                       >
                         new session
                       </Box>
-                      <Button size='small' variant='contained' disabled={loading || !input.trim()} onClick={handleParse}>Parse task</Button>
+                      <Button size='small' variant='contained' disabled={!canParse} onClick={handleParse}>Parse task</Button>
                       <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>esc to close</Typography>
                     </Box>
                   </Box>

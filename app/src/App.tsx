@@ -27,7 +27,7 @@ const SESSION_MARKER = 'eris-owner-session'
 
 /** What the API reports when a sign-in comes back without owner access. */
 const ACCESS_RESULTS: Record<string, string> = {
-  denied: 'You signed in, but that account doesn’t own this workspace. You can keep exploring the demo.',
+  denied: 'Eris couldn’t confirm that sign-in as the workspace owner. Try again with the owner’s account, or keep exploring the demo.',
   unavailable: 'Owner sign-in isn’t set up on the server yet. You can keep exploring the demo.',
 }
 
