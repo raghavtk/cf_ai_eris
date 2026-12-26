@@ -9,7 +9,7 @@ export type Connection = {
   last_synced_at: string | null; last_full_sync_at: string | null; next_retry_at: string | null
 }
 type Repo = { id: number; full_name: string; html_url: string; description: string | null; private: boolean }
-type WorkItem = { id: number; node_id?: string; number: number; title: string; html_url: string; state: string; updated_at: string; draft?: boolean;
+type WorkItem = { id: number; node_id?: string; number: number; title: string; html_url: string; state: string; created_at?: string; updated_at: string; draft?: boolean; head?: { ref: string };
   user?: { login: string }; assignees?: { login: string }[]; requested_reviewers?: { login: string }[];
   labels?: { name: string }[]; milestone?: { title: string }; pull_request?: unknown }
 
@@ -80,12 +80,13 @@ async function upsertItems(env: GitHubEnv, connection: Connection, repo: Repo, i
         item.draft ? 1 : 0, item.user?.login || null, JSON.stringify(item.assignees?.map((user) => user.login) || []),
         JSON.stringify(review?.requested || item.requested_reviewers?.map((user) => user.login) || []),
         JSON.stringify(item.labels?.map((label) => label.name) || []), item.milestone?.title || null,
-        review?.decision || null, item.updated_at, connection.context === 'work' ? 1 : 0, generation]
+        review?.decision || null, item.updated_at, connection.context === 'work' ? 1 : 0, generation,
+        item.head?.ref || null, item.created_at || null]
     })
     const columns = rows[0].map((_, index) => `json_extract(value, '$[${index}]')`).join(', ')
     await env.DB.prepare(`INSERT INTO github_items
     (connection_id, repo_id, kind, github_id, number, title, html_url, state, draft, author_login,
-     assignees_json, requested_reviewers_json, labels_json, milestone_title, review_state, github_updated_at, sensitive, sync_generation)
+     assignees_json, requested_reviewers_json, labels_json, milestone_title, review_state, github_updated_at, sensitive, sync_generation, head_ref, github_created_at)
     SELECT ${columns} FROM json_each(?) WHERE EXISTS (
       SELECT 1 FROM github_repositories r JOIN github_connections c ON c.id = r.connection_id
       WHERE r.connection_id = ? AND r.repo_id = ? AND r.selected = 1 AND c.selection_revision = ?)
@@ -94,7 +95,8 @@ async function upsertItems(env: GitHubEnv, connection: Connection, repo: Repo, i
     author_login=excluded.author_login, assignees_json=excluded.assignees_json,
     requested_reviewers_json=excluded.requested_reviewers_json, labels_json=excluded.labels_json,
     milestone_title=excluded.milestone_title, review_state=excluded.review_state,
-    github_updated_at=excluded.github_updated_at, sync_generation=excluded.sync_generation`)
+    github_updated_at=excluded.github_updated_at, sync_generation=excluded.sync_generation,
+    head_ref=excluded.head_ref, github_created_at=excluded.github_created_at`)
       .bind(JSON.stringify(rows), connection.id, repo.id, connection.selection_revision).run()
   }
 }

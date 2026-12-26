@@ -11,6 +11,7 @@ export type GitHubRepository = { repo_id: number; full_name: string; html_url: s
 export type GitHubItem = { kind: 'issue' | 'pull_request'; number: number; title: string; html_url: string; state: string;
   draft: number; author_login: string | null; assignees_json: string; requested_reviewers_json: string;
   labels_json: string; milestone_title: string | null; review_state: string | null; github_updated_at: string;
+  github_created_at: string | null; head_ref: string | null;
   sensitive: number; repository: string; connection_id: string; context: GitHubContext; github_login: string }
 export type GitHubMilestone = { title: string; state: string; due_on: string | null; open_issues: number; closed_issues: number;
   html_url: string; repository: string; context: GitHubContext; connection_id: string }

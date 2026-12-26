@@ -9,8 +9,9 @@ Eris is a personal productivity assistant built on Cloudflare. It combines a Rea
 - Bounded multi-turn parsing context through `CommandParserDO`.
 - Cloudflare D1 persistence with migrations and indexed queries.
 - Clean, dark UI with consistent UX for edit/save and batch actions.
-- Deterministic daily planner with hourly task blocks, capacity overflow, conflict protection, and calendar-ready persistence.
-- Read-only GitHub engineering inbox with separate personal and work installations, selected repositories, Projects, and sync health.
+- Dictation: record up to 30 seconds, review the Whisper transcript, then parse it into a task.
+- Deterministic daily planner with quarter-hour blocks, fixed-event protection, free-time gaps, and an explanation of what did not fit.
+- Read-only GitHub inbox with separate personal and work installations, selected repositories, Projects, and sync health. Add any item to your tasks to plan time for it.
 
 ## Architecture
 - **Frontend (app/)**: Vite + React + MUI UI, calling a Worker API.
@@ -22,7 +23,10 @@ Workers AI is invoked via the `AI` binding in the Worker (`wrangler.toml`). The 
 - Primary: `@cf/meta/llama-3.3-70b-instruct-fp8-fast`
 - Fallback: `@cf/meta/llama-3-8b-instruct`
 
+Dictation uses `@cf/openai/whisper-large-v3-turbo`. The browser converts each recording to 16 kHz mono WAV, so the Worker can derive the duration from the size and reject anything over 30 seconds before calling the model. Eris does not store recordings.
+
 AI endpoints:
+- `POST /api/ai/transcribe`
 - `POST /api/ai/parse-task`
 - `POST /api/ai/suggest-priority`
 - `POST /api/ai/estimate-duration`
@@ -45,7 +49,7 @@ This project is aligned to the optional Cloudflare AI-powered application assign
 - Implemented in `worker/src/index.ts` (Worker API orchestration) and `worker/src/durable-objects/CommandParserDO.ts` (session context + multi-turn parsing).
 
 3. **User input via chat or voice**
-- Implemented as natural-language text input in a Raycast-style palette (`Cmd/Ctrl+K`) in `app/src/components/NaturalLanguageInput.tsx`.
+- Implemented as typed or dictated input in a Raycast-style palette (`Cmd/Ctrl+K`) in `app/src/components/NaturalLanguageInput.tsx`.
 - Includes compact, bounded thread context for follow-up commands.
 
 4. **Memory or state**
@@ -141,7 +145,7 @@ Primary tables:
 
 Schedule entries distinguish local Eris blocks from external calendar events using `source`, `external_calendar_id`, `external_event_id`, `external_etag`, and `sync_status`. Imported events are locked busy blocks, so re-planning cannot overwrite them. A Google Calendar adapter can therefore pull events into the same schedule model and push local task blocks back without changing the planner. OAuth credentials and refresh tokens should remain server-side (preferably encrypted), never in the React application or D1 as plaintext.
 
-Every production Worker route validates a Cloudflare Access JWT and permits only `ERIS_ALLOWED_EMAIL`; schedule entries are additionally scoped to that verified email. Configure `TEAM_DOMAIN`, `POLICY_AUD`, `ERIS_ALLOWED_EMAIL`, and `ERIS_ALLOWED_ORIGIN`, protect the complete Worker hostname with a one-email Access policy, and allow identity-free `OPTIONS` preflights to reach the Worker's restrictive CORS handler. Local Wrangler requests use the isolated `local-dev` owner only when `ERIS_LOCAL_DEV=true` is present in `worker/.dev.vars` and the request uses a loopback hostname. The public frontend opens the interactive workspace with synthetic tasks, budgeted Workers AI parsing with a local fallback, and an in-memory daily planner. The **What’s Next** view ranks demo tasks that fit your available time and explains the order using task deadlines and priorities. Demo changes reset on reload, and GitHub connection details are locked. Use **Owner sign in** to open the private workspace. See [docs/operations.md](docs/operations.md) for deployment and lockout recovery.
+Every production Worker route validates a Cloudflare Access JWT and permits only `ERIS_ALLOWED_EMAIL`; schedule entries are additionally scoped to that verified email. Configure `TEAM_DOMAIN`, `POLICY_AUD`, `ERIS_ALLOWED_EMAIL`, and `ERIS_ALLOWED_ORIGIN`, protect the complete Worker hostname with a one-email Access policy, and allow identity-free `OPTIONS` preflights to reach the Worker's restrictive CORS handler. Local Wrangler requests use the isolated `local-dev` owner only when `ERIS_LOCAL_DEV=true` is present in `worker/.dev.vars` and the request uses a loopback hostname. The public frontend opens the interactive workspace with synthetic tasks, budgeted Workers AI parsing with a local fallback, and an in-memory daily planner. The **What’s Next** view ranks demo tasks that fit your available time and explains the order using task deadlines and priorities. The GitHub tab shows sample issues and reviews that can be added to the demo tasks. Demo changes reset on reload, and connected accounts stay private. Use **Owner sign in** to open the private workspace. See [docs/operations.md](docs/operations.md) for deployment and lockout recovery.
 
 Migrations live in [worker/db/migrations](worker/db/migrations).
 
@@ -157,7 +161,7 @@ Set these Worker secrets with `wrangler secret put`, never in frontend variables
 - `GITHUB_TOKEN_ENCRYPTION_KEY` (32 random bytes, base64url encoded; retain securely to decrypt existing connections)
 - `GITHUB_PROJECT_OAUTH_CLIENT_ID`, `GITHUB_PROJECT_OAUTH_CLIENT_SECRET` for personal Projects
 
-Apply migrations through `0006_github_sync_safety.sql` before deploying the Worker. In the GitHub tab, install the App, authorize it, choose the verified installation, select repositories, and refresh. Repeat for a work organization. Personal Projects need the separate **Authorize Projects** action after connecting. The dashboard defaults to Personal; Work and All are explicit views.
+Apply migrations through `0007_github_item_details.sql` before deploying the Worker. In the GitHub tab, install the App, authorize it, choose the verified installation, select repositories, and refresh. Repeat for a work organization. Personal Projects need the separate **Authorize Projects** action after connecting. The dashboard defaults to Personal; Work and All are explicit views.
 
 The Worker runs a daily pull sync at **10:00 UTC** (6 a.m. Eastern during daylight saving time, 5 a.m. otherwise). Manual refresh is available in the tab. Issues and pull requests use an overlapping incremental window; a full reconciliation runs at least weekly to remove deleted records. Large full scans save pagination progress and continue on later daily or manual syncs. Labels, milestones, and selected Project fields are refreshed as snapshots. Project item detail is fetched only after its repository is confirmed selected. Rate-limit backoff and permission failures are visible per installation. A disconnected or revoked installation has its local cache and credentials purged. GitHub content never enters the AI request flow; work records carry a sensitive marker. Webhooks and GitHub write actions are outside this version.
 

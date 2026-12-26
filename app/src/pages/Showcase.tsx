@@ -1,27 +1,3 @@
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
-import { authService } from '../services/apiClient'
-
-export function LockedGitHub() {
-  return (
-    <section className='showcase-panel'>
-      <p className='workspace-eyebrow'>Integrations</p>
-      <h1>GitHub</h1>
-      <p>Bring assigned issues, pull requests, and project milestones into your planning workflow.</p>
-      <div className='locked-panel'>
-        <div className='locked-skeleton' aria-hidden='true'>
-          <span /><span /><span />
-        </div>
-        <div className='locked-copy'>
-          <LockOutlinedIcon aria-hidden='true' />
-          <h2>Connected accounts are private</h2>
-          <p>Owner access is required to view repositories or manage connections.</p>
-          <a href={authService.loginUrl}>Sign in to manage GitHub</a>
-        </div>
-      </div>
-    </section>
-  )
-}
-
 export function About() {
   return (
     <section className='showcase-panel'>
